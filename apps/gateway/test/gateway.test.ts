@@ -30,6 +30,8 @@ const config: Config = {
   publicUrl: '',
   signupCode: '',
   pyodideUrl: '',
+  wsRotateMs: 0,
+  dbPoolSize: 20,
 };
 
 let db: Db;

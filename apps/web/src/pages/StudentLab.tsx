@@ -16,7 +16,7 @@ import { CodeEditor, resetModel, type CodeEditorHandle } from '../components/Cod
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { PythonRunner, type RunSummary } from '../runner/python-runner';
-import { api } from '../lib/api';
+import { getPublicConfig } from '../lib/config';
 import { LiveSocket, type SocketStatus } from '../lib/socket';
 import { getItem, getJson, removeItem, setItem, STUDENT_KEY, type StudentSession } from '../lib/storage';
 import { useDocumentTitle } from '../lib/hooks';
@@ -101,9 +101,7 @@ function StudentLab({ session }: { session: StudentSession }) {
   useEffect(() => {
     let r: PythonRunner | null = null;
     let cancelled = false;
-    api<{ pyodideUrl?: string | null }>('GET', '/api/config')
-      .catch(() => ({ pyodideUrl: null }))
-      .then((cfg) => {
+    void getPublicConfig().then((cfg) => {
         if (cancelled) return;
         r = new PythonRunner(cfg.pyodideUrl ? [cfg.pyodideUrl] : []);
         r.onStatus = setRunnerState;

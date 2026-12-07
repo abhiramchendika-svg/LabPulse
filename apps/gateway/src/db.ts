@@ -5,8 +5,11 @@ pg.types.setTypeParser(20, (v) => Number(v));
 
 export type Db = pg.Pool;
 
-export function createDb(connectionString: string): Db {
-  return new pg.Pool({ connectionString, max: 20 });
+export function createDb(connectionString: string, max = 20): Db {
+  const pool = new pg.Pool({ connectionString, max, idleTimeoutMillis: 30_000 });
+  // An idle connection dropped by the database (e.g. Neon pausing) must not crash the process.
+  pool.on('error', (err) => console.error('Postgres pool error:', err.message));
+  return pool;
 }
 
 const MIGRATIONS: string[] = [

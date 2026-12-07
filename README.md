@@ -39,7 +39,7 @@ To stop: `Ctrl+C`, or `docker compose down`. Your labs and reports are kept in a
 
 **If students can't connect:** they must be on the same network as your laptop, and Windows Firewall must allow incoming connections on port 8080. The first time Docker publishes the port, Windows usually asks; if you dismissed it, allow "Docker Desktop Backend" in *Windows Security → Firewall → Allow an app through firewall*.
 
-**Putting it online** (a public `https://` address students can reach from anywhere): see [DEPLOY.md](DEPLOY.md).
+**Putting it online** (a public `https://` address students can reach from anywhere): see [DEPLOY.md](DEPLOY.md) for Vercel, Render + Neon, or your own server.
 
 ---
 
@@ -163,6 +163,9 @@ e2e               browser tests of the full demo loop (Playwright)
 | `EXERCISES_DIR` | `./exercises` | Where exercise sets are read from |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `INSTRUCTOR_SIGNUP_CODE` | (empty: anyone can sign up) | Invite code required to create an instructor account |
+| `PYODIDE_URL` | (empty: served by LabPulse) | CDN for the Python runtime, e.g. `https://cdn.jsdelivr.net/pyodide/v0.29.5/full/` |
+| `WS_ROTATE_SECONDS` | `0` (240 on Vercel) | Browsers quietly reconnect this often, for hosts that cut long connections |
+| `DATABASE_URL_UNPOOLED` | (empty) | Used instead of `DATABASE_URL` when set (Vercel's Neon integration) |
 | `LOG_LEVEL` | `warn` | `info` logs every request; also `error`, `debug` |
 
 ---

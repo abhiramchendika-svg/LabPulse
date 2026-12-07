@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '../components/Logo';
 import { api } from '../lib/api';
+import { getPublicConfig } from '../lib/config';
 import { useAuth, type Instructor } from '../lib/auth';
 import { useDocumentTitle } from '../lib/hooks';
 
@@ -14,9 +15,7 @@ export function SignInPage() {
   const [form, setForm] = useState({ name: '', email: '', password: '', inviteCode: '' });
   const [needsCode, setNeedsCode] = useState(false);
   useEffect(() => {
-    api<{ signupRequiresCode?: boolean }>('GET', '/api/config')
-      .then((c) => setNeedsCode(!!c.signupRequiresCode))
-      .catch(() => {});
+    void getPublicConfig().then((c) => setNeedsCode(c.signupRequiresCode));
   }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

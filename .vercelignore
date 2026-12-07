@@ -1,0 +1,8 @@
+_archive
+e2e
+test-results
+playwright-report
+**/node_modules
+**/dist
+.env
+dump.rdb

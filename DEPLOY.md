@@ -1,9 +1,64 @@
 # Deploying LabPulse
 
-Two ways to put LabPulse online:
+Three ways to put LabPulse online:
 
-- **[Free: Render + Neon](#free-render--neon)**: no card, no server to manage, an `https://….onrender.com` address. It sleeps when nobody uses it and takes about a minute to wake up.
+- **[Free: Vercel](#free-vercel)**: no card and no server to manage, an `https://….vercel.app` address, and no sleeping. The database (Neon) and Redis (Upstash) are added from inside Vercel.
+- **[Free: Render + Neon](#free-render--neon)**: also free, but the app sleeps when nobody uses it and takes about a minute to wake up.
 - **[Your own server](#your-own-server)**: always on, your own domain, a few dollars a month.
+
+---
+
+## Free: Vercel
+
+Vercel serves the web pages from its CDN and runs the LabPulse server as a Vercel Function (region: Mumbai). Everything is set up already in `vercel.json`.
+
+### 1. Put the code on GitHub
+
+Same as [step 1 of the Render guide](#1-put-the-code-on-github-1). If you've already pushed, push again so GitHub has the latest files:
+
+```powershell
+cd C:\Abhiram_Projects\LabPulse
+git add .
+git commit -m "Vercel support"
+git push
+```
+
+### 2. Import the project
+
+1. Go to **vercel.com** and sign up with GitHub (the free **Hobby** plan).
+2. Click **Add New → Project** and **Import** the `labpulse` repository.
+3. Leave **Framework Preset** as **Other** and don't change the build settings: `vercel.json` provides them.
+4. Click **Deploy**. The build takes about 3 minutes. The site will say it can't reach its database; that's expected until step 3.
+
+### 3. Add the database and Redis
+
+In your project on Vercel, open the **Storage** tab:
+
+1. **Create Database → Neon** (Postgres). Pick the region closest to India (Mumbai if listed, otherwise Singapore), choose the free plan, and **Connect** it to the project. Vercel adds `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for you. LabPulse uses the unpooled one automatically.
+2. **Create Database → Upstash for Redis**. Pick Mumbai or Singapore, choose the free plan, and **Connect** it to the project. Vercel adds `REDIS_URL` or `KV_URL`.
+
+Then open **Settings → Environment Variables** and add:
+
+| Key | Value |
+|---|---|
+| `INSTRUCTOR_SIGNUP_CODE` | a secret code for instructors |
+| `COOKIE_SECURE` | `true` |
+
+Check the list also contains `REDIS_URL` or `KV_URL` with a value starting with `rediss://`. If it doesn't, copy the **TCP / redis-cli** address from your Upstash dashboard (it starts with `rediss://default:`) into a new `REDIS_URL` variable.
+
+### 4. Redeploy and check
+
+1. Open **Deployments**, click **⋯** on the latest one, and choose **Redeploy**. Environment variables only apply to new deployments.
+2. Open `https://<your-project>.vercel.app/api/health`. You should see `{"ok":true,"realtime":"redis"}`. If it says `single-server`, Redis isn't connected: go back to step 3.
+3. Open `https://<your-project>.vercel.app/teach`, create your account with the invite code, and open a lab. Students go to `https://<your-project>.vercel.app`.
+
+**Updating:** `git push`. Vercel rebuilds and redeploys automatically, including changes to `exercises/`.
+
+### What the free plans allow
+
+- **Vercel Hobby:** for personal, non-commercial projects. A function can hold a connection for at most 5 minutes, so LabPulse quietly opens a fresh connection about every 4 minutes. Students and the dashboard don't see it, and no results are lost. A 90-minute lab uses only a small part of the monthly function allowance.
+- **Upstash Redis Free:** 500,000 commands a month. A 60-student, 90-minute lab uses roughly 20,000, so about 25 labs a month fit.
+- **Neon Free:** 1 GB of storage per project, which is years of lab reports. The database pauses after 5 idle minutes and wakes in about a second.
 
 ---
 

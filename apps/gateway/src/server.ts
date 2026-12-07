@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
@@ -25,7 +25,7 @@ import {
   type ServerMessage,
   type StudentHint,
 } from '@labpulse/shared';
-import type { Bus } from './bus.js';
+import { MemoryBus, type Bus } from './bus.js';
 import type { Config } from './config.js';
 import { hashPassword, newToken, RateLimiter, TokenBucket, verifyPassword } from './auth.js';
 import { loadLabs } from './labs.js';
@@ -42,6 +42,8 @@ export interface ServerDeps {
   bus: Bus;
   /** Per-IP limits per minute. Joins are generous: a whole lab can share one NAT address. */
   limits?: { authPerMinute: number; joinsPerMinute: number };
+  /** Lets a host (Vercel) supply the HTTP server instead of Fastify creating and listening on one. */
+  serverFactory?: FastifyServerOptions['serverFactory'];
 }
 
 class HttpError extends Error {
@@ -60,11 +62,18 @@ function send(socket: WebSocket, msg: ServerMessage) {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(msg));
 }
 
-export async function buildServer({ config, repo, bus, limits = { authPerMinute: 20, joinsPerMinute: 400 } }: ServerDeps): Promise<FastifyInstance> {
+export async function buildServer({
+  config,
+  repo,
+  bus,
+  limits = { authPerMinute: 20, joinsPerMinute: 400 },
+  serverFactory,
+}: ServerDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
     trustProxy: true,
     bodyLimit: 64 * 1024,
+    ...(serverFactory ? { serverFactory } : {}),
   });
 
   await app.register(fastifyCookie);
@@ -139,11 +148,12 @@ export async function buildServer({ config, repo, bus, limits = { authPerMinute:
 
   /* ------------------------------------------------------------------ auth */
 
-  app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/health', async () => ({ ok: true, realtime: bus instanceof MemoryBus ? 'single-server' : 'redis' }));
   app.get('/api/config', async () => ({
     publicUrl: config.publicUrl || null,
     signupRequiresCode: !!config.signupCode,
     pyodideUrl: config.pyodideUrl || null,
+    wsRotateMs: config.wsRotateMs || null,
   }));
 
   app.post('/api/auth/signup', async (req, reply) => {

@@ -6,6 +6,9 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const solutions = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/solutions.json'), 'utf8')) as Record<string, Record<string, string>>;
 const shots = process.env.SHOTS_DIR;

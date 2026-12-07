@@ -6,7 +6,7 @@ import { buildServer } from './server.js';
 
 async function main() {
   const config = loadConfig();
-  const db = createDb(config.databaseUrl);
+  const db = createDb(config.databaseUrl, config.dbPoolSize);
 
   // Postgres may still be starting (docker compose): retry for up to a minute.
   for (let attempt = 1; ; attempt++) {

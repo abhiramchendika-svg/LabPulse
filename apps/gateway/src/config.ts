@@ -21,14 +21,21 @@ export interface Config {
   signupCode: string;
   /** Optional CDN for the Python runtime (saves ~12 MB of server bandwidth per student). */
   pyodideUrl: string;
+  /** Browsers reconnect quietly this often; set below the host's connection limit (Vercel: 300 s). 0 = never. */
+  wsRotateMs: number;
+  /** Max Postgres connections per server instance. */
+  dbPoolSize: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: Number(env.PORT ?? 8080),
     host: env.HOST ?? '0.0.0.0',
-    databaseUrl: env.DATABASE_URL ?? 'postgres://labpulse:labpulse@localhost:5432/labpulse',
-    redisUrl: env.REDIS_URL ?? '',
+    // Vercel's Neon integration provides a pooled DATABASE_URL and a direct DATABASE_URL_UNPOOLED.
+    // Migrations take a session lock, so the direct one is preferred.
+    databaseUrl: env.DATABASE_URL_UNPOOLED || env.DATABASE_URL || 'postgres://labpulse:labpulse@localhost:5432/labpulse',
+    // Vercel's Redis integrations name it REDIS_URL or KV_URL.
+    redisUrl: env.REDIS_URL || env.KV_URL || '',
     exercisesDir: env.EXERCISES_DIR ?? path.join(repoRoot, 'exercises'),
     webDist: env.WEB_DIST ?? path.join(repoRoot, 'apps/web/dist'),
     cookieSecure: env.COOKIE_SECURE === 'true',
@@ -36,5 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: (env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
     signupCode: (env.INSTRUCTOR_SIGNUP_CODE ?? '').trim(),
     pyodideUrl: (env.PYODIDE_URL ?? '').trim(),
+    wsRotateMs: Math.max(0, Number(env.WS_ROTATE_SECONDS ?? (env.VERCEL ? 240 : 0)) || 0) * 1000,
+    dbPoolSize: Math.max(1, Number(env.DB_POOL_SIZE ?? (env.VERCEL ? 5 : 20)) || 20),
   };
 }

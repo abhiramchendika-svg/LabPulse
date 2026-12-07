@@ -16,6 +16,7 @@ import { GroupCard, errorLine } from '../components/GroupCard';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { api } from '../lib/api';
+import { getPublicConfig } from '../lib/config';
 import { RequireInstructor } from '../lib/auth';
 import { clock, minutes, plural } from '../lib/format';
 import { useDocumentTitle, useNow } from '../lib/hooks';
@@ -275,9 +276,7 @@ function ConnectionBadge({ status }: { status: SocketStatus }) {
 function useJoinAddress() {
   const [publicUrl, setPublicUrl] = useState<string | null>(null);
   useEffect(() => {
-    api<{ publicUrl: string | null }>('GET', '/api/config')
-      .then((r) => setPublicUrl(r.publicUrl))
-      .catch(() => setPublicUrl(null));
+    void getPublicConfig().then((c) => setPublicUrl(c.publicUrl));
   }, []);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const address = publicUrl ? publicUrl.replace(/^https?:\/\//, '') : location.host;
