@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
-import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { z, ZodError } from 'zod';
@@ -587,6 +586,10 @@ export async function buildServer({
 
   const indexHtml = config.webDist ? path.join(config.webDist, 'index.html') : '';
   if (indexHtml && fs.existsSync(indexHtml)) {
+    // Loaded only when this server serves the web app itself (Docker / npm start). On Vercel
+    // the CDN serves it, and this module must not load there: its ESM-only dependency
+    // can't be require()d by Vercel's Node runtime.
+    const { default: fastifyStatic } = await import('@fastify/static');
     await app.register(fastifyStatic, {
       root: config.webDist,
       wildcard: true,
