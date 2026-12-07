@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   explainError,
   normalizeErrorType,
@@ -59,6 +59,8 @@ function StudentLab({ session }: { session: StudentSession }) {
   const [sent, setSent] = useState<SentRecord[]>([]);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const navigate = useNavigate();
 
   const sock = useRef<LiveSocket | null>(null);
   const runner = useRef<PythonRunner | null>(null);
@@ -70,7 +72,8 @@ function StudentLab({ session }: { session: StudentSession }) {
 
   useDocumentTitle(lab ? lab.title : 'Lab');
 
-  const codeKey = (exId: string) => `lp_code:${session.roomId}:${exId}`;
+  // Code is saved per student, so the next person on a shared lab PC starts fresh.
+  const codeKey = (exId: string) => `lp_code:${session.roomId}:${session.studentId}:${exId}`;
 
   /* ----------------------------------------------------------- connection */
 
@@ -290,6 +293,9 @@ function StudentLab({ session }: { session: StudentSession }) {
           <button className="btn btn-sm" onClick={() => setShowPrivacy(true)}>
             What's shared
           </button>
+          <button className="btn btn-sm btn-quiet" onClick={() => setConfirmLeave(true)}>
+            Leave lab
+          </button>
         </div>
       </header>
 
@@ -408,6 +414,32 @@ function StudentLab({ session }: { session: StudentSession }) {
             </Link>
             <button className="btn btn-primary" onClick={() => setShowPrivacy(false)}>
               Done
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {confirmLeave && (
+        <Modal title="Leave this lab?" onClose={() => setConfirmLeave(false)}>
+          <p>
+            This signs you out on this computer and removes your saved code from it, so the next person starts fresh. Use it
+            on a shared lab PC when you're done.
+          </p>
+          <div className="modal-actions">
+            <button className="btn" onClick={() => setConfirmLeave(false)} data-autofocus>
+              Stay
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                for (const e of lab.exercises) removeItem(codeKey(e.id));
+                removeItem(`lp_current:${session.roomId}`);
+                removeItem(STUDENT_KEY);
+                removeItem('lp_name');
+                navigate('/', { replace: true });
+              }}
+            >
+              Leave lab
             </button>
           </div>
         </Modal>

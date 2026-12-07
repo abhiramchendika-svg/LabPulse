@@ -161,11 +161,13 @@ e2e               browser tests of the full demo loop (Playwright)
 | `REDIS_URL` | (empty: in-process, single server) | Redis for multi-instance pub/sub |
 | `PORT` | `8080` | HTTP port |
 | `EXERCISES_DIR` | `./exercises` | Where exercise sets are read from |
-| `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `COOKIE_SECURE` | `false` (`true` on Vercel/Render) | Set `true` when served over HTTPS |
 | `INSTRUCTOR_SIGNUP_CODE` | (empty: anyone can sign up) | Invite code required to create an instructor account |
 | `PYODIDE_URL` | (empty: served by LabPulse) | CDN for the Python runtime, e.g. `https://cdn.jsdelivr.net/pyodide/v0.29.5/full/` |
 | `WS_ROTATE_SECONDS` | `0` (240 on Vercel) | Browsers quietly reconnect this often, for hosts that cut long connections |
 | `DATABASE_URL_UNPOOLED` | (empty) | Used instead of `DATABASE_URL` when set (Vercel's Neon integration) |
+| `TRUST_PROXY` | `false` (`true` on Vercel/Render) | Trust `X-Forwarded-*` headers; only behind a proxy that sets them |
+| `MAX_STUDENTS_PER_ROOM` | `500` | Joining is refused once a room has this many students |
 | `LOG_LEVEL` | `warn` | `info` logs every request; also `error`, `debug` |
 
 ---

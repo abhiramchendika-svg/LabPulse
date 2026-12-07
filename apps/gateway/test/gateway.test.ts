@@ -32,6 +32,8 @@ const config: Config = {
   pyodideUrl: '',
   wsRotateMs: 0,
   dbPoolSize: 20,
+  trustProxy: false,
+  maxStudentsPerRoom: 500,
 };
 
 let db: Db;
@@ -209,6 +211,69 @@ describe('auth', () => {
     expect(r.status).toBe(400);
     expect(r.json.error).toMatch(/8 characters/);
     expect((await http.req('GET', '/api/rooms')).status).toBe(401);
+  });
+});
+
+describe('hardening', () => {
+  it('sends security headers and reports its mode on /api/health', async () => {
+    const res = await fetch(servers[0]!.base + '/api/health');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await res.json()).toEqual({ ok: true, realtime: 'redis', signup: 'open' });
+  });
+
+  it('refuses a dashboard socket opened from another website', async () => {
+    const ana = await instructor(servers[0]!.base);
+    const room = await createRoom(ana);
+    const ws = new WebSocket(`${servers[0]!.ws}/ws/dashboard/${room.id}`, { headers: { cookie: ana.cookie, origin: 'https://evil.example' } });
+    const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
+    expect(code).toBe(4403);
+    // Same-site browsers are fine.
+    const host = new URL(servers[0]!.base).host;
+    const ok = await Client.open(`${servers[0]!.ws}/ws/dashboard/${room.id}`, ana.cookie);
+    ok.ws.close();
+    const same = new WebSocket(`${servers[0]!.ws}/ws/dashboard/${room.id}`, { headers: { cookie: ana.cookie, origin: `http://${host}` } });
+    const c = new Client(same);
+    await c.wait('snapshot');
+    same.close();
+  });
+
+  it('closes a room to new students once it is full', async () => {
+    const bus = new RedisBus(REDIS_URL);
+    await bus.ready();
+    const app = await buildServer({ config: { ...config, maxStudentsPerRoom: 2 }, repo: new Repo(db), bus, limits: { authPerMinute: 10_000, joinsPerMinute: 10_000 } });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const addr = app.server.address();
+    const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+    try {
+      const ana = await instructor(base);
+      const room = await createRoom(ana);
+      const http = new Http(base);
+      expect((await http.req('POST', '/api/join', { code: room.code, name: 'A' })).status).toBe(200);
+      expect((await http.req('POST', '/api/join', { code: room.code, name: 'B' })).status).toBe(200);
+      const third = await http.req('POST', '/api/join', { code: room.code, name: 'C' });
+      expect(third.status).toBe(409);
+      expect(third.json.error).toMatch(/full/);
+    } finally {
+      await app.close();
+      await bus.close();
+    }
+  });
+
+  it('sends the dashboard a compact snapshot without old typing pings', async () => {
+    const ana = await instructor(servers[0]!.base);
+    const room = await createRoom(ana);
+    const s = await joinStudent(servers[0]!.base, servers[0]!.ws, room.code, 'Ravi');
+    // Write several typing pings straight to the log (the socket path throttles them).
+    for (let i = 0; i < 5; i++) await db.query(
+      `INSERT INTO events (room_id, type, student_id, payload, ts) VALUES ($1, 'activity', $2, $3, $4)`,
+      [room.id, s.studentId, JSON.stringify({ exerciseId: 'fizzbuzz' }), Date.now() + i],
+    );
+    const dash = await Client.open(`${servers[0]!.ws}/ws/dashboard/${room.id}`, ana.cookie);
+    const snap = await dash.wait('snapshot');
+    expect(snap.events.filter((e) => e.type === 'activity')).toHaveLength(1);
+    dash.close();
+    s.client.close();
   });
 });
 

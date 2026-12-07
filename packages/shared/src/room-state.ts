@@ -407,3 +407,20 @@ function computeStuck(s: StudentState, now: number, stuckMs: number): StuckInfo 
   }
   return null;
 }
+
+/**
+ * Shrinks an event log without changing what buildRoomState() computes from it:
+ * typing pings ("activity") only matter through each student's latest one, so
+ * older ones are dropped. Everything else is kept. Used for dashboard snapshots,
+ * which would otherwise grow by ~2 events per student per minute.
+ */
+export function compactEvents<T extends RoomEvent>(events: readonly T[]): T[] {
+  const latestActivity = new Map<string, number>();
+  for (const ev of events) {
+    if (ev.type === 'activity') {
+      const prev = latestActivity.get(ev.studentId);
+      if (prev === undefined || ev.seq > prev) latestActivity.set(ev.studentId, ev.seq);
+    }
+  }
+  return events.filter((ev) => ev.type !== 'activity' || latestActivity.get(ev.studentId) === ev.seq);
+}

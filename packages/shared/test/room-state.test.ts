@@ -272,3 +272,25 @@ describe('buildReport', () => {
     expect(r.recovery.medianMs).toBe(2 * MIN);
   });
 });
+
+describe('compactEvents', () => {
+  it('drops old typing pings without changing the computed room state', async () => {
+    const { compactEvents } = await import('../src/room-state.js');
+    const log = new Log();
+    for (const s of ['a', 'b', 'c']) log.join(s, 0);
+    // Lots of typing pings interleaved with runs, switching exercises.
+    for (let i = 1; i <= 60; i++) {
+      log.activity('a', i * 10_000, i < 30 ? 'ex1' : 'ex2');
+      log.activity('b', i * 10_000 + 1, 'ex1');
+      if (i === 10) log.pass('a', i * 10_000 + 2, 'ex1');
+      if (i === 40) log.typeErr('a', i * 10_000 + 2);
+      if (i === 50) log.typeErr('b', i * 10_000 + 2, 'ex1');
+    }
+    log.activity('c', 5_000, 'ex3');
+    const compact = compactEvents(log.events);
+    expect(compact.filter((e) => e.type === 'activity')).toHaveLength(3);
+    for (const now of [T0 + 5 * MIN, T0 + 11 * MIN, T0 + 30 * MIN]) {
+      expect(buildRoomState(compact, config, now)).toEqual(buildRoomState(log.events, config, now));
+    }
+  });
+});

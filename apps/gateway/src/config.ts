@@ -25,6 +25,10 @@ export interface Config {
   wsRotateMs: number;
   /** Max Postgres connections per server instance. */
   dbPoolSize: number;
+  /** Trust X-Forwarded-* headers. Only safe behind a proxy (Vercel, Render, Caddy) that sets them. */
+  trustProxy: boolean;
+  /** Joining a room is refused once it has this many students. */
+  maxStudentsPerRoom: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -38,12 +42,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     redisUrl: env.REDIS_URL || env.KV_URL || '',
     exercisesDir: env.EXERCISES_DIR ?? path.join(repoRoot, 'exercises'),
     webDist: env.WEB_DIST ?? path.join(repoRoot, 'apps/web/dist'),
-    cookieSecure: env.COOKIE_SECURE === 'true',
+    // Hosted platforms always serve over HTTPS; elsewhere it's opt-in (lab LANs are plain HTTP).
+    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : !!(env.VERCEL || env.RENDER),
     logLevel: env.LOG_LEVEL ?? 'warn',
     publicUrl: (env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
     signupCode: (env.INSTRUCTOR_SIGNUP_CODE ?? '').trim(),
     pyodideUrl: (env.PYODIDE_URL ?? '').trim(),
     wsRotateMs: Math.max(0, Number(env.WS_ROTATE_SECONDS ?? (env.VERCEL ? 240 : 0)) || 0) * 1000,
     dbPoolSize: Math.max(1, Number(env.DB_POOL_SIZE ?? (env.VERCEL ? 5 : 20)) || 20),
+    trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : !!(env.VERCEL || env.RENDER),
+    maxStudentsPerRoom: Math.max(1, Number(env.MAX_STUDENTS_PER_ROOM ?? 500) || 500),
   };
 }

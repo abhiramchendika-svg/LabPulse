@@ -33,6 +33,7 @@ services:
       REDIS_URL: redis://redis:6379
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
       COOKIE_SECURE: "true"
+      TRUST_PROXY: "true" # Caddy sits in front and sets X-Forwarded-For
       INSTRUCTOR_SIGNUP_CODE: ${INSTRUCTOR_SIGNUP_CODE:?Set INSTRUCTOR_SIGNUP_CODE in .env}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
     volumes:

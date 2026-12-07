@@ -17,9 +17,14 @@ export function ReportPage() {
   );
 }
 
-function csvCell(v: string | number) {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+/**
+ * A CSV cell. Text starting with = + - @ (or a tab/CR) would run as a formula in
+ * Excel or Sheets, and student names are typed by students, so it's prefixed with '.
+ */
+export function csvCell(v: string | number) {
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function downloadCsv(filename: string, rows: (string | number)[][]) {

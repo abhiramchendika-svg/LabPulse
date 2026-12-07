@@ -10,6 +10,7 @@ import { z, ZodError } from 'zod';
 import {
   buildReport,
   buildRoomState,
+  compactEvents,
   createRoomSchema,
   fingerprint,
   joinSchema,
@@ -71,7 +72,7 @@ export async function buildServer({
 }: ServerDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
-    trustProxy: true,
+    trustProxy: config.trustProxy,
     bodyLimit: 64 * 1024,
     ...(serverFactory ? { serverFactory } : {}),
   });
@@ -93,6 +94,41 @@ export async function buildServer({
     app.log.error({ err }, 'request failed');
     return reply.status(500).send({ error: 'Something went wrong on the server' });
   });
+
+  // Basic browser hardening for every response.
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'same-origin');
+    return payload;
+  });
+
+  /**
+   * The dashboard socket is authenticated by the session cookie, so refuse it when a
+   * browser opens it from another website (cross-site WebSocket hijacking).
+   */
+  const allowedOrigin = (req: FastifyRequest): boolean => {
+    const origin = req.headers.origin;
+    if (!origin) return true; // not a browser
+    let host: string;
+    try {
+      host = new URL(origin).host;
+    } catch {
+      return false;
+    }
+    const hosts = [req.headers.host, config.trustProxy ? req.headers['x-forwarded-host'] : undefined]
+      .flat()
+      .filter((h): h is string => typeof h === 'string')
+      .flatMap((h) => h.split(',').map((x) => x.trim()));
+    if (config.publicUrl) {
+      try {
+        hosts.push(new URL(config.publicUrl).host);
+      } catch {
+        /* ignore a malformed PUBLIC_URL */
+      }
+    }
+    return hosts.includes(host);
+  };
 
   /* --------------------------------------------------------------- helpers */
 
@@ -148,7 +184,11 @@ export async function buildServer({
 
   /* ------------------------------------------------------------------ auth */
 
-  app.get('/api/health', async () => ({ ok: true, realtime: bus instanceof MemoryBus ? 'single-server' : 'redis' }));
+  app.get('/api/health', async () => ({
+    ok: true,
+    realtime: bus instanceof MemoryBus ? 'single-server' : 'redis',
+    signup: config.signupCode ? 'invite-only' : 'open',
+  }));
   app.get('/api/config', async () => ({
     publicUrl: config.publicUrl || null,
     signupRequiresCode: !!config.signupCode,
@@ -272,6 +312,9 @@ export async function buildServer({
     const body = joinSchema.parse(req.body);
     const room = await repo.getLiveRoomByCode(body.code);
     if (!room) throw new HttpError(404, 'No live lab with that code. Check the code on the screen.');
+    if ((await repo.countStudents(room.id)) >= config.maxStudentsPerRoom) {
+      throw new HttpError(409, 'This lab is full. Ask your instructor.');
+    }
     const token = newToken();
     const student = await repo.createStudent(room.id, body.name, token);
     await append(room.id, 'student_joined', student.id, { name: student.name }, student.joinedAt);
@@ -314,6 +357,11 @@ export async function buildServer({
       unsubscribe?.();
     });
     try {
+      if (!allowedOrigin(req)) {
+        send(socket, { t: 'error', message: 'Not allowed' });
+        socket.close(4403, 'forbidden origin');
+        return;
+      }
       const instructor = await sessionInstructor(req);
       const room = instructor ? await repo.getRoom(req.params.id) : null;
       if (!instructor || !room || room.instructorId !== instructor.id) {
@@ -342,7 +390,7 @@ export async function buildServer({
       const events = await repo.listEvents(room.id);
       const fresh = await repo.getRoom(room.id);
       lastSeq = events.length ? events[events.length - 1]!.seq : -1;
-      send(socket, { t: 'snapshot', serverNow: Date.now(), room: roomInfo(fresh ?? room), events });
+      send(socket, { t: 'snapshot', serverNow: Date.now(), room: roomInfo(fresh ?? room), events: compactEvents(events) });
       live = true;
       for (const ev of buffered.sort((a, b) => a.seq - b.seq)) forward(ev);
       socket.on('message', (raw) => {
@@ -443,12 +491,13 @@ export async function buildServer({
     });
 
     const handleMessage = async (raw: string) => {
-      let msg;
+      let json: unknown;
       try {
-        msg = studentClientMessage.safeParse(JSON.parse(raw));
+        json = JSON.parse(raw);
       } catch {
         return;
       }
+      const msg = studentClientMessage.safeParse(json);
       if (!msg.success) return;
       const m = msg.data;
       if (m.t === 'ping') {

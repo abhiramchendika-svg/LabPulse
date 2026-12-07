@@ -182,6 +182,11 @@ export class Repo {
     return { id: row.id, roomId: row.room_id, name: row.name, joinedAt: row.joined_at };
   }
 
+  async countStudents(roomId: string): Promise<number> {
+    const r = await this.db.query(`SELECT count(*)::int AS n FROM students WHERE room_id = $1`, [roomId]);
+    return r.rows[0].n as number;
+  }
+
   async studentForToken(token: string): Promise<StudentRow | null> {
     const r = await this.db.query(`SELECT id, room_id, name, joined_at FROM students WHERE token_hash = $1`, [sha256(token)]);
     const row = r.rows[0];
